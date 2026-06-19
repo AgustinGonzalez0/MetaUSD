@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Currency {
+  ARS
+  USD
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum ExchangeRateType {
+  OFFICIAL
+  MEP
+  BLUE
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  CANCELED
+}
+
+enum NotificationType {
+  BUDGET_EXCEEDED
+  GOAL_REACHED
+  SAVING_BEHIND
+}
+
+enum AuditAction {
+  LOGIN
+  CHANGE_PASSWORD
+  RESET_PASSWORD
+  CREATE_TRANSACTION
+  UPDATE_TRANSACTION
+  DELETE_TRANSACTION
+  CREATE_BUDGET
+  UPDATE_BUDGET
+  DELETE_BUDGET
+  CREATE_GOAL
+  UPDATE_GOAL
+  DELETE_GOAL
+  UPDATE_EXCHANGE_RATE
+  CREATE_MORTGAGE_SIMULATION
+  EXPORT_REPORT
+}
+
+model User {
+  id                       String               @id @default(uuid())
+  email                    String               @unique
+  passwordHash             String
+  firstName                String
+  lastName                 String
+  refreshTokenHash         String?
+  resetPasswordTokenHash   String?
+  resetPasswordExpiresAt   DateTime?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  categories               Category[]
+  transactions             Transaction[]
+  budgets                  Budget[]
+  goals                    Goal[]
+  mortgageSimulations      MortgageSimulation[]
+  notifications            Notification[]
+  auditLogs                AuditLog[]
+
+  @@index([email])
+}
+
+model Category {
+  id           String          @id @default(uuid())
+  userId       String?
+  user         User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  type         TransactionType
+  color        String          @default("#2563EB")
+  icon         String          @default("category")
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, type])
+  @@index([userId, type])
+}
+
+model Transaction {
+  id          String          @id @default(uuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  type        TransactionType
+  amount      Decimal         @db.Decimal(18, 2)
+  currency    Currency
+  description String?
+  date        DateTime
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([userId, date])
+  @@index([userId, type])
+  @@index([categoryId])
+}
+
+model Budget {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  month      Int
+  year       Int
+  amount     Decimal  @db.Decimal(18, 2)
+  currency   Currency
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, categoryId, month, year])
+  @@index([userId, year, month])
+}
+
+model Goal {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  targetAmount  Decimal    @db.Decimal(18, 2)
+  currentAmount Decimal    @db.Decimal(18, 2) @default(0)
+  currency      Currency
+  targetDate    DateTime
+  status        GoalStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([userId, status])
+  @@index([targetDate])
+}
+
+model ExchangeRate {
+  id            String           @id @default(uuid())
+  baseCurrency  Currency         @default(ARS)
+  quoteCurrency Currency         @default(USD)
+  type          ExchangeRateType
+  rate          Decimal          @db.Decimal(18, 6)
+  source        String
+  capturedAt    DateTime         @default(now())
+
+  @@index([type, capturedAt])
+}
+
+model MortgageSimulation {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyValue    Decimal  @db.Decimal(18, 2)
+  downPayment      Decimal  @db.Decimal(18, 2)
+  annualRate       Decimal  @db.Decimal(8, 4)
+  termYears        Int
+  currency         Currency
+  monthlyPayment   Decimal  @db.Decimal(18, 2)
+  totalCost        Decimal  @db.Decimal(18, 2)
+  totalInterest    Decimal  @db.Decimal(18, 2)
+  amortizationJson Json
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  userId    String?
+  user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    AuditAction
+  entity    String
+  entityId  String?
+  ip        String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([entity, entityId])
+}
